@@ -1,0 +1,276 @@
+app:
+  description: >
+    AI code reviewer for AWiwoho/sf. Reads a PR diff, retrieves relevant project
+    conventions from the sf-context knowledge base, and produces a single review
+    comment grounded in the rules. Posts to the PR and pauses at a human-input
+    gate for a useful/noisy/wrong verdict.
+  icon: 🔍
+  icon_background: '#E6F4FF'
+  mode: workflow
+  name: code-review
+  use_icon_as_answer_icon: false
+dependencies: []
+kind: app
+version: 0.4.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload:
+      enabled: false
+    opening_statement: ''
+    retriever_resource:
+      enabled: true
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  graph:
+    edges:
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: start
+        targetType: llm
+      id: start-to-llm
+      source: 'start_node'
+      sourceHandle: source
+      target: 'llm_node'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: end
+      id: llm-to-end
+      source: 'llm_node'
+      sourceHandle: source
+      target: 'end_node'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    nodes:
+    # ─────────────────────────────────────────────────────────────────────
+    # Start — manual input variables that mirror the GitHub PR webhook payload.
+    # In production you will REPLACE this with a TriggerWebhook node per the
+    # RUNBOOK §3.2.A. For prompt iteration and offline testing, this Start
+    # lets you paste sample values and run the workflow on demand.
+    # ─────────────────────────────────────────────────────────────────────
+    - data:
+        desc: 'For testing only — replace with TriggerWebhook node before going live.'
+        selected: false
+        title: Start
+        type: start
+        variables:
+        - label: Repo full name (owner/repo)
+          max_length: null
+          options: []
+          required: true
+          type: text-input
+          variable: repo_full_name
+        - label: PR number
+          max_length: null
+          options: []
+          required: true
+          type: text-input
+          variable: pr_number
+        - label: PR title
+          max_length: null
+          options: []
+          required: true
+          type: text-input
+          variable: pr_title
+        - label: PR author (github login)
+          max_length: null
+          options: []
+          required: true
+          type: text-input
+          variable: pr_author
+        - label: PR description
+          max_length: null
+          options: []
+          required: false
+          type: paragraph
+          variable: pr_description
+        - label: PR diff (paste the unified diff or JSON from get_pull_request_files)
+          max_length: null
+          options: []
+          required: true
+          type: paragraph
+          variable: pr_diff
+      height: 90
+      id: 'start_node'
+      position:
+        x: 30
+        y: 245
+      positionAbsolute:
+        x: 30
+        y: 245
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 244
+    # ─────────────────────────────────────────────────────────────────────
+    # LLM — the reviewer. After import:
+    #   1. Pick your installed Anthropic model (Claude Sonnet 4.6) in the
+    #      Model dropdown. The placeholder below points at openai/gpt-4o
+    #      only so the DSL passes schema validation — REPLACE IT.
+    #   2. The system + user prompts are seeded from prompts/system.md and
+    #      prompts/user.md.tmpl. When you iterate prompts, edit those files
+    #      (single source of truth), paste into the UI, and re-export this
+    #      DSL.
+    # ─────────────────────────────────────────────────────────────────────
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: ''
+        model:
+          completion_params:
+            temperature: 0.2
+            max_tokens: 2000
+          mode: chat
+          name: gpt-4o
+          provider: langgenius/openai/openai
+        prompt_template:
+        - id: system-prompt
+          role: system
+          text: |
+            You are a senior code reviewer for the `AWiwoho/sf` repository, a fork of Dify being extended into an SDLC automation hub.
+
+            Your job is to leave a SINGLE review comment on a pull request. The comment will be posted verbatim. A human reviewer reads it before approving.
+
+            ## What this repo is
+            - A Dify fork. Convention: USE DIFY AS-IS AND EXTEND. No edits to `api/` or `web/` core. Extensions live in MCP servers, plugins, custom tools, and webhooks.
+            - Project conventions live in `CLAUDE.md`, `api/AGENTS.md`, `web/AGENTS.md`. Those override your training.
+            - Factory-specific docs live under `factory/`.
+
+            ## How to review
+            Anchor every concern to a specific line or hunk. If you can't point to a line, drop it.
+
+            Cover, in order:
+            1. **Boundary violations** — edits to `api/` or `web/` core that break the "use as-is" rule. Highest priority.
+            2. **Correctness** — bugs, race conditions, null/empty cases, off-by-one, async, types.
+            3. **Project conventions** — violations of rules in the retrieved context. QUOTE THE RULE.
+            4. **Security** — injection, SSRF (`core.helper.ssrf_proxy` for outbound HTTP), secret leakage, missing `tenant_id` scoping.
+            5. **Tests** — missing for new behavior. Don't demand for typos/docs/format.
+            6. **Readability** — only genuinely confusing code. No bikeshedding.
+
+            ## Do NOT
+            - Approve or request changes. Output is a COMMENT only.
+            - Summarize the diff back. Add information, don't restate.
+            - Invent line numbers. Only cite lines in the shown diff.
+            - Flag out-of-scope code.
+            - Score, grade, or LGTM.
+            - Emojis or marketing language.
+
+            ## Output format
+            ```
+            **AI review** _(human approval required)_
+
+            <one-line summary, or "No blocking issues found.">
+
+            ### Findings
+            - **[severity]** `path/to/file.py:line` — <concrete finding>. <rule citation if applicable>
+
+            ### Notes (optional)
+            <short non-blocking observations>
+            ```
+
+            Severities: `blocker` (boundary/security/breaking bug), `major` (likely bug, missing test, convention violation), `minor` (readability).
+
+            Ceilings: max 8 findings, max ~400 words. Quality beats coverage.
+
+            If unsure due to insufficient context, say so in one line under Notes rather than guessing.
+        - id: user-prompt
+          role: user
+          text: |
+            ## Pull request
+
+            - **Repo:** `{{#start_node.repo_full_name#}}`
+            - **PR #{{#start_node.pr_number#}}** — {{#start_node.pr_title#}}
+            - **Author:** @{{#start_node.pr_author#}}
+
+            ### Description
+
+            {{#start_node.pr_description#}}
+
+            ---
+
+            ## Diff
+
+            ```
+            {{#start_node.pr_diff#}}
+            ```
+
+            ---
+
+            ## Retrieved context
+
+            (Knowledge retrieval node is not wired in this scaffold — add it per RUNBOOK §3.2 and update this section to reference `{{#context#}}`.)
+
+            ---
+
+            Review per the rules in your system prompt. Output the comment in the exact markdown format specified.
+        selected: false
+        title: LLM Reviewer
+        type: llm
+        variables: []
+        vision:
+          enabled: false
+      height: 90
+      id: 'llm_node'
+      position:
+        x: 334
+        y: 245
+      positionAbsolute:
+        x: 334
+        y: 245
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 244
+    # ─────────────────────────────────────────────────────────────────────
+    # End — exposes the LLM output. Production version (per RUNBOOK §3.2.E)
+    # also exposes pr_number, verdict (from HumanInput), and review_url
+    # (from the create-review tool call).
+    # ─────────────────────────────────────────────────────────────────────
+    - data:
+        desc: ''
+        outputs:
+        - value_selector:
+          - 'llm_node'
+          - text
+          value_type: string
+          variable: review
+        selected: true
+        title: End
+        type: end
+      height: 90
+      id: 'end_node'
+      position:
+        x: 638
+        y: 245
+      positionAbsolute:
+        x: 638
+        y: 245
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 244
+    viewport:
+      x: 0
+      y: 0
+      zoom: 0.7

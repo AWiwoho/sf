@@ -1,0 +1,47 @@
+# GitHub MCP server for the SF factory.
+#
+# Runs the official github-mcp-server (https://github.com/github/github-mcp-server)
+# in remote/HTTP mode so the Dify api container can call it as an MCP server.
+#
+# Usage:
+#   cp .env.example .env
+#   # fill GITHUB_PERSONAL_ACCESS_TOKEN
+#   docker compose -f docker-compose.mcp.yaml up -d
+#
+# Networking: by default this attaches to the same external network as Dify's
+# stack (`docker_default`). Adjust if your Dify compose uses a different network
+# name (check with `docker network ls`). If you keep them separate, expose the
+# port on the host and point Dify at `http://host.docker.internal:8765/mcp`.
+
+services:
+  github-mcp:
+    image: ghcr.io/github/github-mcp-server:latest
+    container_name: sf-github-mcp
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Restrict the tool surface to what the code-review workflow needs.
+      # Reduces blast radius if the workflow is ever compromised.
+      GITHUB_TOOLSETS: "pull_requests,repos"
+      # Bind to all interfaces inside the container; expose only on the docker network.
+      GITHUB_MCP_HTTP_HOST: "0.0.0.0"
+      GITHUB_MCP_HTTP_PORT: "8765"
+    command: ["./github-mcp-server", "http"]
+    ports:
+      # Exposed only for local debugging; in prod, remove this and rely on
+      # the docker network so the MCP server isn't reachable from the host.
+      - "127.0.0.1:8765:8765"
+    networks:
+      - dify-shared
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8765/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+networks:
+  dify-shared:
+    # Reuse Dify's network so the api container can call this server by name:
+    # http://sf-github-mcp:8765/mcp
+    external: true
+    name: docker_default

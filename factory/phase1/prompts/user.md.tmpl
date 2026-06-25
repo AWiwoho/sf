@@ -1,0 +1,42 @@
+{# Code Review — User Prompt Template (v1) #}
+{# Paste the contents of this file into the User message of the LLM node. #}
+{# The {{#...#}} placeholders use Dify's variable interpolation; replace the node IDs in `<...>` with your actual IDs after importing the workflow. #}
+
+## Pull request
+
+- **Repo:** `{{#<webhook_trigger_id>.body.repository.full_name#}}`
+- **PR #{{#<webhook_trigger_id>.body.pull_request.number#}}** — {{#<webhook_trigger_id>.body.pull_request.title#}}
+- **Author:** @{{#<webhook_trigger_id>.body.pull_request.user.login#}}
+- **Base → head:** `{{#<webhook_trigger_id>.body.pull_request.base.ref#}}` ← `{{#<webhook_trigger_id>.body.pull_request.head.ref#}}`
+
+### Description
+
+{{#<webhook_trigger_id>.body.pull_request.body#}}
+
+---
+
+## Diff
+
+The full set of changed files and patches from the PR:
+
+```json
+{{#<github_files_tool_id>.text#}}
+```
+
+> Note: each entry has `filename`, `status`, `additions`, `deletions`, and `patch`. The `patch` field is unified diff format. Line numbers in the diff are the line numbers you should cite in your findings.
+
+---
+
+## Retrieved context
+
+Relevant excerpts from this repo's conventions and architecture docs:
+
+{{#context#}}
+
+> If a finding cites a convention from the retrieved context, **quote the rule verbatim in your finding** so the human reviewer can verify. If the retrieved context is empty or off-topic, do not fabricate conventions — focus on correctness and security from the diff alone.
+
+---
+
+## Your task
+
+Review this PR according to the rules in your system prompt. Output the review comment in the exact markdown format specified there. The output will be posted to the PR as-is.
