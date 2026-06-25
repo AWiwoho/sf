@@ -1,0 +1,13 @@
+# Dependencies and outputs
+node_modules/
+dist/
+
+# Playwright artifacts
+playwright-report/
+test-results/
+
+# Auth state (contains session tokens — never commit)
+.auth/
+
+# Local env file (contains secrets — never commit)
+.env

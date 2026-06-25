@@ -1,0 +1,27 @@
+{
+  "name": "dify-playwright-qa",
+  "version": "1.0.0",
+  "description": "Playwright QA automation suite for Dify",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "install-browsers": "playwright install --with-deps chromium",
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:debug": "playwright test --debug",
+    "test:ui": "playwright test --ui",
+    "test:report": "playwright show-report playwright-report",
+    "test:smoke": "playwright test --grep @smoke",
+    "test:auth": "playwright test --grep @auth",
+    "test:apps": "playwright test --grep @apps",
+    "test:datasets": "playwright test --grep @datasets",
+    "test:settings": "playwright test --grep @settings",
+    "type-check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "@types/node": "^22.0.0",
+    "dotenv": "^16.4.0",
+    "typescript": "^5.7.0"
+  }
+}
